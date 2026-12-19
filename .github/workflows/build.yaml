@@ -45,6 +45,7 @@ jobs:
           pyinstaller "${env:APP_NAME}.py" `
             "--onefile" `
             "--noconsole" `
+            "--optimize=2" `
             "--icon=Assets/sample.ico" `
             "--exclude-module=PIL._avif" `
             "--exclude-module=PIL._imagingcms" `
