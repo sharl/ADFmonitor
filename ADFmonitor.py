@@ -768,90 +768,93 @@ class taskTray:
         now = self.getNow('%m/%d')
         print('>>>', self.getNow())
 
-        with requests.get(tokoyami_url, timeout=10) as r:
-            soup = BeautifulSoup(r.content, 'html.parser')
-            tables = soup.find_all('table', class_='tokoyami-raid')
-            if tables:
-                # 同じクラスでメタルーキーもあるので先頭だけ
-                trs = tables[0].find_all('tr')
-                # 日付が一致しているか
-                if retry and not trs[0].find_all('th')[1].text.strip().startswith(now):
-                    raise Exception('date not match')
-                print('<<<')
+        try:
+            with requests.get(tokoyami_url, timeout=10) as r:
+                soup = BeautifulSoup(r.content, 'html.parser')
+                tables = soup.find_all('table', class_='tokoyami-raid')
+                if tables:
+                    # 同じクラスでメタルーキーもあるので先頭だけ
+                    trs = tables[0].find_all('tr')
+                    # 日付が一致しているか
+                    if retry and not trs[0].find_all('th')[1].text.strip().startswith(now):
+                        raise Exception('date not match')
+                    print('<<<')
 
-                # 翌日のキャッシュをクリア
-                if NEXT_DAY_MARK in self.page_cache:
-                    del self.page_cache[NEXT_DAY_MARK]
-                for tr in trs:
-                    tds = tr.find_all('td')
-                    # th のときは td がないのでスキップ
-                    if len(tds) == 0:
-                        continue
+                    # 翌日のキャッシュをクリア
+                    if NEXT_DAY_MARK in self.page_cache:
+                        del self.page_cache[NEXT_DAY_MARK]
+                    for tr in trs:
+                        tds = tr.find_all('td')
+                        # th のときは td がないのでスキップ
+                        if len(tds) == 0:
+                            continue
 
-                    if NEXT_DAY_MARK not in self.page_cache:
-                        nxt_url = tds[2].contents[1].get('src')
-                        self.page_cache[NEXT_DAY_MARK] = nxt_url
+                        if NEXT_DAY_MARK not in self.page_cache:
+                            nxt_url = tds[2].contents[1].get('src')
+                            self.page_cache[NEXT_DAY_MARK] = nxt_url
 
-                    hh, _ = tds[0].contents[0].strip().split('\xa0')[0].split(':')
-                    _time = f'{int(hh):02}:00'
-                    icon_url = tds[1].contents[1].get('src')
-                    self.page_cache[_time] = icon_url
+                        hh, _ = tds[0].contents[0].strip().split('\xa0')[0].split(':')
+                        _time = f'{int(hh):02}:00'
+                        icon_url = tds[1].contents[1].get('src')
+                        self.page_cache[_time] = icon_url
 
-                # metal rookies
-                self.metal_cache.clear()
-                trs = tables[1].find_all('tr')
-                for tr in trs:
-                    tds = tr.find_all('td')
-                    # th のときは td がないのでスキップ
-                    if len(tds) == 0:
-                        continue
+                    # metal rookies
+                    self.metal_cache.clear()
+                    trs = tables[1].find_all('tr')
+                    for tr in trs:
+                        tds = tr.find_all('td')
+                        # th のときは td がないのでスキップ
+                        if len(tds) == 0:
+                            continue
 
-                    if tds[1].find('img'):
-                        hh, mm = tds[0].contents[0].strip().split('\xa0')[0].split(':')
-                        _time = f'{int(hh):02}:{mm}'
-                        self.metal_cache.append(_time)
+                        if tds[1].find('img'):
+                            hh, mm = tds[0].contents[0].strip().split('\xa0')[0].split(':')
+                            _time = f'{int(hh):02}:{mm}'
+                            self.metal_cache.append(_time)
 
-                # <ul class="raid-label mt20">
-                uls = soup.find_all('ul', class_='raid-label')
-                for ul in uls:
-                    imgs = ul.find_all('img')
-                    for img in imgs:
-                        url = img.get('src')
-                        if 'label' in url:
-                            label = f'label{self.getTarget(url)}'
-                            if label not in self.badge_cache:
-                                with requests.get(url) as r:
-                                    image = Image.open(io.BytesIO(r.content))
-                                    self.badge_cache[label] = image
+                    # <ul class="raid-label mt20">
+                    uls = soup.find_all('ul', class_='raid-label')
+                    for ul in uls:
+                        imgs = ul.find_all('img')
+                        for img in imgs:
+                            url = img.get('src')
+                            if 'label' in url:
+                                label = f'label{self.getTarget(url)}'
+                                if label not in self.badge_cache:
+                                    with requests.get(url) as r:
+                                        image = Image.open(io.BytesIO(r.content))
+                                        self.badge_cache[label] = image
 
-                # panigarm
-                panigarm = soup.find_all(class_='tokoyami-panigarm')[1]
-                icon_url = panigarm.find('img').get('src')
-                key = self.getTarget(icon_url)
-                start = re.sub(r'（.）', '', panigarm.find_all('th')[1].text.strip())
-                yyyy = dt.now(tz(td(hours=+9), 'JST')).year
-                mm, dd = re.findall(NUMS_RE, start)
-                sdate = dt(year=yyyy, month=int(mm), day=int(dd))
-                self.panigarm = [sdate, key]
+                    # panigarm
+                    panigarm = soup.find_all(class_='tokoyami-panigarm')[1]
+                    icon_url = panigarm.find('img').get('src')
+                    key = self.getTarget(icon_url)
+                    start = re.sub(r'（.）', '', panigarm.find_all('th')[1].text.strip())
+                    yyyy = dt.now(tz(td(hours=+9), 'JST')).year
+                    mm, dd = re.findall(NUMS_RE, start)
+                    sdate = dt(year=yyyy, month=int(mm), day=int(dd))
+                    self.panigarm = [sdate, key]
 
-                # store panigarms badge
-                def _storePanigarmBadge(icon_url):
-                    target = self.getTarget(icon_url)
-                    if target not in self.badge_cache:
-                        with requests.get(icon_url) as r:
-                            image = Image.open(io.BytesIO(r.content))
-                            self.badge_cache[target] = image
+                    # store panigarms badge
+                    def _storePanigarmBadge(icon_url):
+                        target = self.getTarget(icon_url)
+                        if target not in self.badge_cache:
+                            with requests.get(icon_url) as r:
+                                image = Image.open(io.BytesIO(r.content))
+                                self.badge_cache[target] = image
 
-                pani_url_fmt = icon_url.replace(key, '{}')
-                for _key in panigarms:
-                    if _key not in self.badge_cache:
-                        pani_img_url = pani_url_fmt.format(_key)
-                        _storePanigarmBadge(pani_img_url)
+                    pani_url_fmt = icon_url.replace(key, '{}')
+                    for _key in panigarms:
+                        if _key not in self.badge_cache:
+                            pani_img_url = pani_url_fmt.format(_key)
+                            _storePanigarmBadge(pani_img_url)
 
-                # update icon cache
-                self.makeIconCache()
+                    # update icon cache
+                    self.makeIconCache()
 
-            print(self.getNow(), tokoyami_url, 'updated')
+                print(self.getNow(), tokoyami_url, 'updated')
+        except Exception:
+            pass
 
     def doCheck(self, wait=True):
         """
@@ -865,222 +868,225 @@ class taskTray:
         # バトルコンテンツ出現情報CSS読みこみ
         self.css = CSS(tengoku_css)
         # バトルコンテンツ出現情報本体読み込み
-        with requests.get(tengoku_url, timeout=10) as r:
-            self.raids = self.initRaids()
-            self.on_clicks = self.initRaids()
-            soup = BeautifulSoup(r.content, 'html.parser')
+        try:
+            with requests.get(tengoku_url, timeout=10) as r:
+                self.raids = self.initRaids()
+                self.on_clicks = self.initRaids()
+                soup = BeautifulSoup(r.content, 'html.parser')
 
-            # バトルコンテンツ情報
+                # バトルコンテンツ情報
 
-            # closed の場合
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/tengoku.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_ycpxioJe8eXM7jYS5uyZ ?
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_close_ycpxioJe8eXM7jYS5uyZ ?
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/konmeiko.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/ikai_close.png?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/jikken_close.jpg?29705369
-            # is-open の場合
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/tengoku_open.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_open.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_open_ycpxioJe8eXM7jYS5uyZ
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/konmeiko_open.jpg?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/ikai_open.png?29439811
-            # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/jikken_open.jpg?29705369 ??
-            #   天獄
-            #   https://hiroba.dqx.jp/sc/game/tengoku#_tengoku
-            #   https://cache.hiroba.dqx.jp/dq_resource/img/game/tengoku/open.jpg?201811152
-            #   600x391
-            #   フェスタ
-            #   https://hiroba.dqx.jp/sc/game/tengoku#_inferno
-            #   https://cache.hiroba.dqx.jp/dq_resource/img/game/inferno/open.png?456
-            #   588x436
-            #   昏冥庫
-            #   https://hiroba.dqx.jp/sc/game/tengoku#_pani
-            #   https://cache.hiroba.dqx.jp/dq_resource/img/game/konmeiko/open.png?456
-            #   600x437
-            #   異界の創造主
-            #   https://hiroba.dqx.jp/sc/game/tengoku#_ikai
-            #   https://cache.hiroba.dqx.jp/dq_resource/img/game/ikai/open.png?456
-            #   600x437
-            #   実験的な冒険
-            #   https://hiroba.dqx.jp/sc/game/tengoku#_mamo
-            #   https://cache.hiroba.dqx.jp/dq_resource/img/game/jikken/open.png?456
-            #   600x430
+                # closed の場合
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/tengoku.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_ycpxioJe8eXM7jYS5uyZ ?
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_close_ycpxioJe8eXM7jYS5uyZ ?
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/konmeiko.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/ikai_close.png?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/jikken_close.jpg?29705369
+                # is-open の場合
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/tengoku_open.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_open.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/inferno_fever_open_ycpxioJe8eXM7jYS5uyZ
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/konmeiko_open.jpg?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/ikai_open.png?29439811
+                # https://cache.hiroba.dqx.jp/dq_resource/img/common/right/navi/battle/jikken_open.jpg?29705369 ??
+                #   天獄
+                #   https://hiroba.dqx.jp/sc/game/tengoku#_tengoku
+                #   https://cache.hiroba.dqx.jp/dq_resource/img/game/tengoku/open.jpg?201811152
+                #   600x391
+                #   フェスタ
+                #   https://hiroba.dqx.jp/sc/game/tengoku#_inferno
+                #   https://cache.hiroba.dqx.jp/dq_resource/img/game/inferno/open.png?456
+                #   588x436
+                #   昏冥庫
+                #   https://hiroba.dqx.jp/sc/game/tengoku#_pani
+                #   https://cache.hiroba.dqx.jp/dq_resource/img/game/konmeiko/open.png?456
+                #   600x437
+                #   異界の創造主
+                #   https://hiroba.dqx.jp/sc/game/tengoku#_ikai
+                #   https://cache.hiroba.dqx.jp/dq_resource/img/game/ikai/open.png?456
+                #   600x437
+                #   実験的な冒険
+                #   https://hiroba.dqx.jp/sc/game/tengoku#_mamo
+                #   https://cache.hiroba.dqx.jp/dq_resource/img/game/jikken/open.png?456
+                #   600x430
 
-            def _makeBadgeImage(badge_url):
-                with requests.get(badge_url) as r:
-                    image = Image.open(io.BytesIO(r.content))
-                    w, h = image.size
-                    # crop upper area and border
-                    x_offset = 8
-                    y_offset = 6
-                    badge_image = image.crop((0 + x_offset, 0 + y_offset, w - x_offset, (h // 2) - y_offset))
-                    return badge_image
-
-            # badge debug start
-            print('------ store: ------')
-            urls = [img['src'] for img in soup.select('div.right-menu__battle a img')]
-            for url in urls:
-                target = self.getTarget(url)
-                # _open, _close に正規化
-                # print(f'0 {target=}')
-
-                # どっちも取る
-                for word in ['_open', '_close']:
-                    if word in target:
-                        i = target.index(word)
-                        target = target[:i] + word
-                # _open はすべてについていると仮定したコード
-                if not target.endswith(('_open', '_close')):
-                    target += '_close'
-
-                # print(f'1 {target=}')
-                if target not in self.badge_cache:
-                    print(f'store {target}')
-                    self.badge_cache[target] = _makeBadgeImage(url)
-
-            print('------ keys: -------')
-            for target in self.badge_cache:
-                if '_' in target:
-                    print(target)
-            print('--------------------')
-            # badge debug end
-
-            def _makeHeroImage(image_url):
-                # サイズが一定ではないので Hero 用に自力で調整
-                # CSS から人力 computed
-                try:
-                    with requests.get(image_url) as r:
+                def _makeBadgeImage(badge_url):
+                    with requests.get(badge_url) as r:
                         image = Image.open(io.BytesIO(r.content))
-                        LW, LH = image.size
+                        w, h = image.size
+                        # crop upper area and border
+                        x_offset = 8
+                        y_offset = 6
+                        badge_image = image.crop((0 + x_offset, 0 + y_offset, w - x_offset, (h // 2) - y_offset))
+                        return badge_image
 
-                        _class, _ext = image_url.split('/')[-2:]
-                        xclass = self.xclass[_class] if _class in self.xclass else _class
+                # badge debug start
+                print('------ store: ------')
+                urls = [img['src'] for img in soup.select('div.right-menu__battle a img')]
+                for url in urls:
+                    target = self.getTarget(url)
+                    # _open, _close に正規化
+                    # print(f'0 {target=}')
 
-                        offset = LH
-                        if '.png' in _ext:
-                            # # pngの謎クエリが描画範囲だった変態仕様
-                            # query = image_url.split('?')[-1]
-                            # offset = int(query)
-                            # 自前で謎クエリを補完
-                            offset = 456
+                    # どっちも取る
+                    for word in ['_open', '_close']:
+                        if word in target:
+                            i = target.index(word)
+                            target = target[:i] + word
+                    # _open はすべてについていると仮定したコード
+                    if not target.endswith(('_open', '_close')):
+                        target += '_close'
 
-                        sh = int(self.css.get_style(xclass, 'height').removesuffix('px'))
-                        sp = int(self.css.get_style(xclass, 'padding-top').removesuffix('px'))
+                    # print(f'1 {target=}')
+                    if target not in self.badge_cache:
+                        print(f'store {target}')
+                        self.badge_cache[target] = _makeBadgeImage(url)
 
-                        # 上が空きすぎでいるので sp で上をカットオフ
-                        img = image.crop((0, (offset - sh) + sp, LW, LH))
-                        # print(' cropped', img.size)
+                print('------ keys: -------')
+                for target in self.badge_cache:
+                    if '_' in target:
+                        print(target)
+                print('--------------------')
+                # badge debug end
 
-                        # アスペクト比を維持したまま Hero サイズに縮小
-                        HW, HH = (364, 180)
-                        OW, OH = img.size
-                        rate = HW / OW
-                        nh = int(OH * rate)
-                        res_img = img.resize((HW, nh))
-                        # print(' resized', res_img.size)
+                def _makeHeroImage(image_url):
+                    # サイズが一定ではないので Hero 用に自力で調整
+                    # CSS から人力 computed
+                    try:
+                        with requests.get(image_url) as r:
+                            image = Image.open(io.BytesIO(r.content))
+                            LW, LH = image.size
 
-                        # だいたい nh > HH なので上下のよぶんなところをカット
-                        # 焼き込まれている文字列はだいたい真ん中にいるので
-                        crop_img = res_img.crop((0, (nh - HH) // 2, HW, (nh - HH) // 2 + HH))
+                            _class, _ext = image_url.split('/')[-2:]
+                            xclass = self.xclass[_class] if _class in self.xclass else _class
 
-                        return crop_img
-                except Exception:
-                    return None
+                            offset = LH
+                            if '.png' in _ext:
+                                # # pngの謎クエリが描画範囲だった変態仕様
+                                # query = image_url.split('?')[-1]
+                                # offset = int(query)
+                                # 自前で謎クエリを補完
+                                offset = 456
 
-            def _build_on_click_with_cache(key):
-                name = f'{self.xnames[key] if key in self.xnames else key}'
-                leaf = f'_{self.xleaves[key] if key in self.xleaves else key}'
-                # 天獄時のみ jpg なので今は決め打ち
-                ext = f'{"jpg" if key == "tengoku" else "png"}'
+                            sh = int(self.css.get_style(xclass, 'height').removesuffix('px'))
+                            sp = int(self.css.get_style(xclass, 'padding-top').removesuffix('px'))
 
-                on_click = f'{tengoku_url}#{leaf}'
-                # CSS の相対パスを正規化するのが面倒だったので自前生成(そのため謎クエリがない)
-                image_url = f'https://cache.hiroba.dqx.jp/dq_resource/img/game/{name}/open.{ext}'
-                if name not in self.badge_cache:
-                    image = _makeHeroImage(image_url)
-                    if image:
-                        print(f'store {name}')
-                        self.badge_cache[name] = image
-                return on_click
+                            # 上が空きすぎでいるので sp で上をカットオフ
+                            img = image.crop((0, (offset - sh) + sp, LW, LH))
+                            # print(' cropped', img.size)
 
-            # 天獄
-            tengoku = soup.find(class_='tengoku is-open mt15')
-            if tengoku:
-                _span = tengoku.find(class_='tengoku__period').text.strip().split('\n')[-1].strip()
-                yyyy, mm, dd, HH, MM = re.findall(NUMS_RE, _span)
-                span = f'{yyyy}/{int(mm):02d}/{int(dd):02d} {HH}:{MM} まで'
-                target = soup.find(class_='tengoku-x-table_title').text.strip()
-                key = 'tengoku'
-                self.raids[key] = f'{span} {target}'
-                self.on_clicks[key] = _build_on_click_with_cache(key)
+                            # アスペクト比を維持したまま Hero サイズに縮小
+                            HW, HH = (364, 180)
+                            OW, OH = img.size
+                            rate = HW / OW
+                            nh = int(OH * rate)
+                            res_img = img.resize((HW, nh))
+                            # print(' resized', res_img.size)
 
-            # インフェルノ・昏冥庫・異界の創造主・冒険的な実験 (一部分共通化)
-            for key in list(self.raids)[1:]:
-                class_ = key
-                if key in self.xclass:
-                    class_ = self.xclass[key]
-                opened = soup.find(class_=f'{class_} mt20 is-open')
-                if opened:
-                    span = opened.find(class_=f'{class_}-period').text.strip().split('\n')[-1].strip()
-                    target = opened.find(class_=f'{class_}-target-label')
-                    if key == 'ikai' and target is None:
-                        target = '異界の創造主'
-                    elif key == 'jikken' and target is None:
-                        target = '特別なモンスター'
-                    else:
-                        target = target.text.strip()
+                            # だいたい nh > HH なので上下のよぶんなところをカット
+                            # 焼き込まれている文字列はだいたい真ん中にいるので
+                            crop_img = res_img.crop((0, (nh - HH) // 2, HW, (nh - HH) // 2 + HH))
+
+                            return crop_img
+                    except Exception:
+                        return None
+
+                def _build_on_click_with_cache(key):
+                    name = f'{self.xnames[key] if key in self.xnames else key}'
+                    leaf = f'_{self.xleaves[key] if key in self.xleaves else key}'
+                    # 天獄時のみ jpg なので今は決め打ち
+                    ext = f'{"jpg" if key == "tengoku" else "png"}'
+
+                    on_click = f'{tengoku_url}#{leaf}'
+                    # CSS の相対パスを正規化するのが面倒だったので自前生成(そのため謎クエリがない)
+                    image_url = f'https://cache.hiroba.dqx.jp/dq_resource/img/game/{name}/open.{ext}'
+                    if name not in self.badge_cache:
+                        image = _makeHeroImage(image_url)
+                        if image:
+                            print(f'store {name}')
+                            self.badge_cache[name] = image
+                    return on_click
+
+                # 天獄
+                tengoku = soup.find(class_='tengoku is-open mt15')
+                if tengoku:
+                    _span = tengoku.find(class_='tengoku__period').text.strip().split('\n')[-1].strip()
+                    yyyy, mm, dd, HH, MM = re.findall(NUMS_RE, _span)
+                    span = f'{yyyy}/{int(mm):02d}/{int(dd):02d} {HH}:{MM} まで'
+                    target = soup.find(class_='tengoku-x-table_title').text.strip()
+                    key = 'tengoku'
                     self.raids[key] = f'{span} {target}'
                     self.on_clicks[key] = _build_on_click_with_cache(key)
 
-            print(self.getNow(), tengoku_url, 'updated')
+                # インフェルノ・昏冥庫・異界の創造主・冒険的な実験 (一部分共通化)
+                for key in list(self.raids)[1:]:
+                    class_ = key
+                    if key in self.xclass:
+                        class_ = self.xclass[key]
+                    opened = soup.find(class_=f'{class_} mt20 is-open')
+                    if opened:
+                        span = opened.find(class_=f'{class_}-period').text.strip().split('\n')[-1].strip()
+                        target = opened.find(class_=f'{class_}-target-label')
+                        if key == 'ikai' and target is None:
+                            target = '異界の創造主'
+                        elif key == 'jikken' and target is None:
+                            target = '特別なモンスター'
+                        else:
+                            target = target.text.strip()
+                        self.raids[key] = f'{span} {target}'
+                        self.on_clicks[key] = _build_on_click_with_cache(key)
 
-        # つよさ予報の内容に更新
-        icon_url = self.page_cache.get(now)
-        if icon_url is None:
-            self.updatePage()
-            if not self.page_cache:
-                return
+                print(self.getNow(), tengoku_url, 'updated')
+
+            # つよさ予報の内容に更新
             icon_url = self.page_cache.get(now)
+            if icon_url is None:
+                self.updatePage()
+                if not self.page_cache:
+                    return
+                icon_url = self.page_cache.get(now)
 
-        if icon_url != self.icon_url:
-            self.icon_url = icon_url
+            if icon_url != self.icon_url:
+                self.icon_url = icon_url
 
-            # set self.app.icon
-            self.updateIcon()
-            target = self.getTarget(self.icon_url)
-            self.app.menu = self.updateMenu()
+                # set self.app.icon
+                self.updateIcon()
+                target = self.getTarget(self.icon_url)
+                self.app.menu = self.updateMenu()
 
-            # ------------------------------------------------------------
-            # TODO: NEED CHECK LENGTH
-            # self.tooltips built with self.updateMenu()
-            # tooltip = ''
-            # for line in self.tooltips:
-            #     # wchar 128 => 256
-            #     if len(bytes(tooltip + '\n' + line, 'utf-8')) > 256 - 1:
-            #         break
-            #     if tooltip:
-            #         tooltip += '\n'
-            #     tooltip += line
-            # l_plus = len(bytes(tooltip, 'utf-8'))
-            # print('tooltip +=   len max 256', l_plus)
-            # l_join = len(bytes('\n'.join(self.tooltips), 'utf-8'))
-            # print('tooltip join len max 256', l_join)
-            # self.app.title = tooltip
-            self.app.title = '\n'.join(self.tooltips)
-            # ------------------------------------------------------------
+                # ------------------------------------------------------------
+                # TODO: NEED CHECK LENGTH
+                # self.tooltips built with self.updateMenu()
+                # tooltip = ''
+                # for line in self.tooltips:
+                #     # wchar 128 => 256
+                #     if len(bytes(tooltip + '\n' + line, 'utf-8')) > 256 - 1:
+                #         break
+                #     if tooltip:
+                #         tooltip += '\n'
+                #     tooltip += line
+                # l_plus = len(bytes(tooltip, 'utf-8'))
+                # print('tooltip +=   len max 256', l_plus)
+                # l_join = len(bytes('\n'.join(self.tooltips), 'utf-8'))
+                # print('tooltip join len max 256', l_join)
+                # self.app.title = tooltip
+                self.app.title = '\n'.join(self.tooltips)
+                # ------------------------------------------------------------
 
-            self.app.update_menu()
-            print(self.getNow(), titles[target])
+                self.app.update_menu()
+                print(self.getNow(), titles[target])
 
-            # 兵団の通知
-            if self.select_corps[titles[target]]:
-                self.notifyCorps()
-            else:
-                Dracky('')
+                # 兵団の通知
+                if self.select_corps[titles[target]]:
+                    self.notifyCorps()
+                else:
+                    Dracky('')
 
-        self.updateBadges()
+            self.updateBadges()
+        except Exception:
+            pass
 
     def checkMetal(self):
         """
